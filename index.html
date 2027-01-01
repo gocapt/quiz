@@ -58,7 +58,10 @@ const DAY = 86400000;
 const past = n => n > 2000;
 const setName = n => past(n) ? `${n}년 기출` : `${n}회`;
 const body = q => [el('div', {cls:'q'}, q.q), q.b ? el('div', {cls:'box'}, q.b.join('\n')) : null, q.img ? el('img', {cls:'fig', src:q.img, alt:'문제 그림'}) : null];
-const source = q => past(q.set) ? el('p', {cls:'note'}, `출처: 한국산업인력공단(www.q-net.or.kr), ${q.set}년 제${q.set-2010}회 산업안전지도사 1차 시험 · 공공누리 제1유형. 해설은 공단 자료가 아닌 학습용입니다.`) : null;
+const source = q => past(q.set) ? el('p', {cls:'note'}, `출처: 한국산업인력공단(www.q-net.or.kr), ${q.set}년 제${q.set-2010}회 산업안전지도사 1차 시험${q.set >= 2014 ? ' · 공공누리 제1유형' : ''}. ${q.set < 2026 ? '문제·정답은 comcbt.com 편집본에서 옮겼습니다. ' : ''}해설은 공단 자료가 아닌 학습용입니다.`) : null;
+const isAns = (q, k) => q.m ? q.m.includes(k+1) : k === q.a-1;
+const ansText = q => (q.m || [q.a]).map(n => MARK[n-1]).join(', ');
+const yearsOf = list => [...new Set(list.map(q => q.set).filter(past))].sort((a,b) => b - a);
 let S = load(), mem = false, view = null, tick = null;
 
 function blank(){ return {stat:{}, star:{}, pos:{}, mock:null, hist:[], fs:18, three:false}; }
@@ -140,21 +143,21 @@ function home(){
     big('모의고사', S.three ? '3과목 75문항 90분' : '면제자용 2과목 50문항 60분', () => go('mocks', mockList)),
     big('기록과 설정', `지금까지 ${solved}문항 풀었음`, () => go('stats', stats)),
     mem ? el('p', {cls:'note'}, '이 방식으로 연 화면은 기록이 저장되지 않습니다.') : null,
-    el('p', {cls:'note'}, `예상문제 ${QUESTIONS.filter(q => !past(q.set)).length}문항(비공식, 법령 기준 2027-01-01) · 기출 ${QUESTIONS.filter(q => past(q.set)).length}문항(출처: 한국산업인력공단, 공공누리 제1유형)`)
+    el('p', {cls:'note'}, `예상문제 ${QUESTIONS.filter(q => !past(q.set)).length}문항(비공식, 법령 기준 2027-01-01) · 기출 ${QUESTIONS.filter(q => past(q.set)).length}문항(출처: 한국산업인력공단, 2014년 이후 공공누리 제1유형)`)
   ];
   show('지도사 문제풀이', nodes.flat());
 }
 
 function subject(s){
   const sets = [...new Set(QUESTIONS.filter(q => q.s === s && !past(q.set)).map(q => q.set))];
-  const years = [...new Set(QUESTIONS.filter(q => q.s === s && past(q.set)).map(q => q.set))].sort((a,b) => b - a);
+  const years = yearsOf(QUESTIONS.filter(q => q.s === s));
   const unsolved = QUESTIONS.filter(q => q.s === s && !S.stat[q.id]);
-  const grid = el('div', {cls:'grid'}, sets.map(n => {
+  const picker = (keys, label, name) => el('div', {cls:'grid'}, keys.map(n => {
     const list = QUESTIONS.filter(q => q.s === s && q.set === n);
     const done = list.every(q => S.stat[q.id]);
-    return el('button', {cls: done ? 'done' : '', on:() => startSet(`${SUB[s]} ${n}회`, list, `set${s}-${n}`)}, `${n}회`);
+    return el('button', {cls: done ? 'done' : '', on:() => startSet(`${SUB[s]} ${name(n)}`, list, `set${s}-${n}`)}, label(n));
   }));
-  show(SUB[s], [big('안 푼 문제 이어풀기', `남은 ${unsolved.length}문항`, unsolved.length ? () => startSet(SUB[s], unsolved) : null, true), years.length ? el('h2', null, '기출문제') : null, ...years.map(y => { const list = QUESTIONS.filter(q => q.s === s && q.set === y); return big(setName(y), `${list.filter(q => S.stat[q.id]).length} / ${list.length}문항 풀었음`, () => startSet(`${SUB[s]} ${y} 기출`, list, `set${s}-${y}`)); }), el('h2', null, '예상문제 회차 선택'), grid]);
+  show(SUB[s], [big('안 푼 문제 이어풀기', `남은 ${unsolved.length}문항`, unsolved.length ? () => startSet(SUB[s], unsolved) : null, true), years.length ? el('h2', null, '기출문제 연도 선택') : null, years.length ? picker(years, n => `${n}`, n => `${n} 기출`) : null, el('h2', null, '예상문제 회차 선택'), picker(sets, n => `${n}회`, n => `${n}회`)]);
 }
 
 /* 한 문제씩 풀기: 고르면 바로 채점 */
@@ -166,10 +169,10 @@ function startSet(title, list, posKey){
     const q = list[i], sel = picked[i];
     if (posKey) { S.pos[posKey] = i; save(); }
     const starBtn = el('button', {on:() => { if (S.star[q.id]) delete S.star[q.id]; else S.star[q.id] = 1; save(); draw(); }}, S.star[q.id] ? '★ 표시됨' : '☆ 표시');
-    const opts = q.c.map((c, k) => el('button', {cls:'opt' + (sel === undefined ? '' : k === q.a-1 ? ' ok' : k === sel ? ' no' : ''), on:() => {
+    const opts = q.c.map((c, k) => el('button', {cls:'opt' + (sel === undefined ? '' : isAns(q, k) ? ' ok' : k === sel ? ' no' : ''), on:() => {
       if (picked[i] !== undefined) return;
-      picked[i] = k; count++; if (k === q.a-1) right++;
-      record(q, k === q.a-1);
+      picked[i] = k; count++; if (isAns(q, k)) right++;
+      record(q, isAns(q, k));
       const y = window.scrollY; draw(); window.scrollTo(0, y);
       document.querySelector('.ex').scrollIntoView({block:'nearest', behavior:'smooth'});
     }}, el('b', null, MARK[k]), el('span', null, c)));
@@ -177,7 +180,7 @@ function startSet(title, list, posKey){
       el('div', {cls:'meta'}, el('span', null, `${SUB[q.s]} · ${setName(q.set)} ${q.n}번`), el('span', null, count ? `맞힘 ${right}/${count}` : '')),
       body(q),
       opts,
-      sel !== undefined ? el('div', {cls:'ex'}, el('b', null, sel === q.a-1 ? `정답 ${MARK[q.a-1]}` : `오답. 정답은 ${MARK[q.a-1]}`), el('div', null, q.e), q.w ? el('div', {cls:'warn'}, q.w) : null) : null,
+      sel !== undefined ? el('div', {cls:'ex'}, el('b', null, isAns(q, sel) ? `정답 ${ansText(q)}` : `오답. 정답은 ${ansText(q)}`), el('div', null, q.e), q.w ? el('div', {cls:'warn'}, q.w) : past(q.set) && q.set < 2026 ? el('p', {cls:'note'}, `정답은 ${q.set}년 시험 당시 기준입니다.`) : null) : null,
       source(q)
     ].flat();
     const last = i === list.length - 1;
@@ -200,10 +203,10 @@ function mockList(){
     S.mock = {set:n, ids, ans:{}, i:0, end: Date.now() + (S.three ? 90 : 60) * 60000}; save();
     view = 'mock'; mockScreen();
   };
-  const years = [...new Set(QUESTIONS.map(q => q.set).filter(past))].sort((a,b) => b - a);
+  const years = yearsOf(QUESTIONS);
   const grid = el('div', {cls:'grid'}, [1,2,3,4,5,6,7,8,9,10].map(n => el('button', {on:start(n)}, `${n}회`)));
   const h = S.hist.slice(-10).reverse().map(r => el('p', {cls:'note'}, `${r.date} ${setName(r.set)} · 평균 ${r.avg}점 · ${r.pass ? '합격선' : '미달'}`));
-  show('모의고사', [el('p', null, S.three ? '3과목 75문항, 90분입니다.' : '법령과 기업진단 50문항, 60분입니다.'), el('p', {cls:'note'}, '과목당 40점 이상, 평균 60점 이상이 합격선입니다.'), ...years.map(y => big(`${setName(y)} 모의고사`, null, start(y), true)), el('h2', null, '예상문제'), grid, h.length ? el('h2', null, '최근 결과') : null, ...h]);
+  show('모의고사', [el('p', null, S.three ? '3과목 75문항, 90분입니다.' : '법령과 기업진단 50문항, 60분입니다.'), el('p', {cls:'note'}, '과목당 40점 이상, 평균 60점 이상이 합격선입니다.'), el('h2', null, '기출문제'), el('div', {cls:'grid'}, years.map(y => el('button', {on:start(y)}, `${y}`))), el('h2', null, '예상문제'), grid, h.length ? el('h2', null, '최근 결과') : null, ...h]);
 }
 function mockScreen(){
   const m = S.mock;
@@ -238,13 +241,13 @@ function grade(){
   const m = S.mock; if (!m) return;
   const qs = m.ids.map(id => BY.get(id)).filter(Boolean);
   const res = [...new Set(qs.map(q => q.s))].map(s => {
-    const list = qs.filter(q => q.s === s), ok = list.filter(q => m.ans[q.id] === q.a-1).length;
+    const list = qs.filter(q => q.s === s), ok = list.filter(q => isAns(q, m.ans[q.id])).length;
     return {s, ok, n:list.length, score: ok * 100 / list.length};
   });
   const avg = Math.round(res.reduce((a, r) => a + r.score, 0) / res.length);
   const pass = avg >= 60 && res.every(r => r.score >= 40);
-  qs.forEach(q => { if (m.ans[q.id] !== undefined) record(q, m.ans[q.id] === q.a-1); });
-  const wrong = qs.filter(q => m.ans[q.id] !== q.a-1);
+  qs.forEach(q => { if (m.ans[q.id] !== undefined) record(q, isAns(q, m.ans[q.id])); });
+  const wrong = qs.filter(q => !isAns(q, m.ans[q.id]));
   S.hist.push({date:new Date().toLocaleDateString('ko-KR'), set:m.set, avg, pass}); S.hist = S.hist.slice(-30);
   const set = m.set; S.mock = null; save();
   view = 'result';
