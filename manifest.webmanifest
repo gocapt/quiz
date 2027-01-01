@@ -1,0 +1,23 @@
+{
+    "background_color":  "#1f3a5f",
+    "short_name":  "지도사문제",
+    "icons":  [
+                  {
+                      "type":  "image/png",
+                      "sizes":  "192x192",
+                      "src":  "icon-192.png"
+                  },
+                  {
+                      "purpose":  "any",
+                      "type":  "image/png",
+                      "sizes":  "512x512",
+                      "src":  "icon-512.png"
+                  }
+              ],
+    "lang":  "ko",
+    "theme_color":  "#1f3a5f",
+    "display":  "standalone",
+    "name":  "지도사 문제풀이",
+    "scope":  "./",
+    "start_url":  "./"
+}
